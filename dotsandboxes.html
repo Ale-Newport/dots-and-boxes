@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Dots & Boxes — Dice Quotas</title>
+<style>
+  :root{
+    --bg:#0f1220; --panel:#171a2b; --muted:#9aa3b2; --accent:#6ea8fe;
+    --p1:#ff6b6b; --p2:#4dd4ac; --line:#2a2f45; --dot:#cbd5e1;
+    --p1-bg: rgba(255,107,107,.14); --p2-bg: rgba(77,212,172,.14);
+    --win:#ffd166; --danger:#ff9aa2; --ok:#a0e7e5;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:#e6eaf2; font:500 16px/1.4 Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica;
+    display:grid; min-height:100svh; grid-template-rows:auto 1fr;
+  }
+  header{
+    padding:14px 18px; background:linear-gradient(180deg, #13162a, #0f1220);
+    border-bottom:1px solid #1f2440; display:flex; gap:12px; align-items:center; flex-wrap:wrap;
+  }
+  header h1{font-size:18px; margin:0 12px 0 0; font-weight:700; letter-spacing:.2px}
+  .controls{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+  .controls > *{background:var(--panel); border:1px solid #252a46; color:#e6eaf2; border-radius:10px; padding:8px 10px}
+  select, input[type=number]{appearance:none}
+  button{cursor:pointer; transition:.15s transform ease, .15s background ease}
+  button:hover{transform:translateY(-1px)}
+  button:disabled{opacity:.5; cursor:not-allowed}
+  .primary{background:linear-gradient(180deg,#2236a8,#1c2b84); border-color:#2b3db0}
+  .danger{background:linear-gradient(180deg,#8b2032,#691725); border-color:#9c2a3e}
+  .pill{border-radius:999px; padding:8px 14px}
+  .badge{font-variant-numeric:tabular-nums; border-radius:999px; padding:6px 10px; background:#1b213d; border:1px solid #2a3157}
+  .spacer{flex:1}
+  .legend{display:flex; gap:10px; align-items:center}
+  .chip{display:inline-flex; gap:6px; align-items:center; background:#1b213d; border:1px solid #2a3157; padding:6px 10px; border-radius:999px}
+  .swatch{width:10px; height:10px; border-radius:2px}
+  .p1{background:var(--p1)}
+  .p2{background:var(--p2)}
+  main{display:grid; grid-template-columns: 320px 1fr; gap:18px; padding:18px}
+  @media (max-width: 1024px){ main{grid-template-columns: 1fr} }
+  .side{
+    background:var(--panel); border:1px solid #1f2440; border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:12px;
+  }
+  .side h2{margin:0; font-size:16px}
+  .row{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+  .meter{height:8px; background:#1b2038; border:1px solid #2a2f4a; border-radius:999px; overflow:hidden}
+  .meter .bar{height:100%}
+  .p1bar{background:var(--p1)}
+  .p2bar{background:var(--p2)}
+  .gridWrap{
+    background:var(--panel); border:1px solid #1f2440; border-radius:14px; padding:16px; display:grid; place-items:center;
+  }
+  canvas{max-width:100%; height:auto; background:
+      radial-gradient(circle at 50% 30%, rgba(255,255,255,.04), rgba(255,255,255,0) 50%);}
+  .status{
+    border:1px dashed #2a2f4a; border-radius:12px; padding:10px 12px; color:var(--muted);
+  }
+  .die{
+    width:48px; height:48px; display:grid; place-items:center; font-weight:800; font-size:18px;
+    background:linear-gradient(180deg,#1f2443,#1a1f3a); border:1px solid #2a3157; border-radius:10px;
+    box-shadow:inset 0 0 0 3px rgba(255,255,255,.02);
+  }
+  .toast{font-size:14px; color:#cbd5e1}
+  .winner{color:var(--win); font-weight:700}
+  .hint{color:#8aa1ff}
+  .sep{height:1px; background:#1f2440; margin:2px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Dots & Boxes — Dice Quotas</h1>
+  <div class="controls">
+    <label class="badge">Boxes:
+      <select id="size">
+        <option value="3">3×3</option>
+        <option value="4" selected>4×4</option>
+        <option value="5">5×5</option>
+        <option value="6">6×6</option>
+      </select>
+    </label>
+    <button id="newGame" class="pill">New game</button>
+    <span class="spacer"></span>
+    <div class="legend">
+      <span class="chip"><span class="swatch p1"></span> P1</span>
+      <span class="chip"><span class="swatch p2"></span> P2</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="side">
+    <h2>Turn & Score</h2>
+    <div class="row">
+      <div class="badge">Current: <strong id="current">P1</strong></div>
+      <div class="badge">Quota left: <strong id="quota">0</strong></div>
+      <div class="die" id="die">—</div>
+      <button id="roll" class="primary pill">Roll die</button>
+    </div>
+
+    <div class="sep"></div>
+
+    <div class="row" style="gap:16px">
+      <div style="flex:1">
+        <div class="row" style="justify-content:space-between">
+          <span>P1 score</span><strong id="s1">0</strong>
+        </div>
+        <div class="meter"><div id="m1" class="bar p1bar" style="width:0%"></div></div>
+      </div>
+      <div style="flex:1">
+        <div class="row" style="justify-content:space-between">
+          <span>P2 score</span><strong id="s2">0</strong>
+        </div>
+        <div class="meter"><div id="m2" class="bar p2bar" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <div class="sep"></div>
+    <div class="status" id="status">
+      Roll to start. Click a glowing edge to draw it. Completing a box fills it in your color.
+      You must place exactly the number of edges shown by the die (or all remaining, if fewer).
+    </div>
+
+    <div class="row">
+      <button id="undo" class="pill">Undo move</button>
+      <button id="resetTurn" class="pill">Reset turn</button>
+      <button id="forfeit" class="danger pill">Forfeit game</button>
+    </div>
+  </section>
+
+  <section class="gridWrap">
+    <canvas id="board" width="900" height="900" aria-label="Dots and Boxes board"></canvas>
+  </section>
+</main>
+
+<script>
+/* ====== Game State ====== */
+const state = {
+  boxesN: 4,
+  player: 0,   // 0 = P1, 1 = P2
+  quota: 0,    // edges left to draw this turn
+  dieFace: null,
+  // Edges: horizontal (rows=boxesN+1, cols=boxesN), vertical (rows=boxesN, cols=boxesN+1)
+  H: [], // horizontal edges: H[r][c] = -1 empty, 0 P1, 1 P2
+  V: [], // vertical edges: V[r][c]
+  // Boxes owner: B[r][c] = -1 none, 0 P1, 1 P2
+  B: [],
+  score: [0,0],
+  moveStack: [], // for undo: array of {type:'H'|'V', r,c, prev, claimedBoxes:[{r,c}]}
+  turnStartSnapshot: null, // for reset turn
+  frozen: false, // game ended
+};
+
+/* ====== DOM ====== */
+const els = {
+  canvas: document.getElementById('board'),
+  size: document.getElementById('size'),
+  newGame: document.getElementById('newGame'),
+  roll: document.getElementById('roll'),
+  die: document.getElementById('die'),
+  current: document.getElementById('current'),
+  quota: document.getElementById('quota'),
+  s1: document.getElementById('s1'),
+  s2: document.getElementById('s2'),
+  m1: document.getElementById('m1'),
+  m2: document.getElementById('m2'),
+  status: document.getElementById('status'),
+  undo: document.getElementById('undo'),
+  resetTurn: document.getElementById('resetTurn'),
+  forfeit: document.getElementById('forfeit'),
+};
+
+const ctx = els.canvas.getContext('2d');
+let hoverEdge = null; // {t:'H'|'V', r,c}
+
+/* ====== Helpers ====== */
+function initBoard(n){
+  state.boxesN = n;
+  state.player = 0;
+  state.quota = 0;
+  state.dieFace = null;
+  state.frozen = false;
+  state.score = [0,0];
+  state.moveStack = [];
+  state.turnStartSnapshot = null;
+
+  state.H = Array.from({length:n+1}, ()=>Array(n).fill(-1));
+  state.V = Array.from({length:n}, ()=>Array(n+1).fill(-1));
+  state.B = Array.from({length:n}, ()=>Array(n).fill(-1));
+
+  snapshotTurnStart();
+  layout();
+  draw();
+  syncUI("New game! Roll the die to begin.");
+}
+
+function totalBoxes(){ return state.boxesN * state.boxesN; }
+function edgesLeft(){
+  const filledH = state.H.flat().filter(v=>v!=-1).length;
+  const filledV = state.V.flat().filter(v=>v!=-1).length;
+  const total = (state.boxesN+1)*state.boxesN + (state.boxesN)* (state.boxesN+1);
+  return total - filledH - filledV;
+}
+
+function snapshotTurnStart(){
+  state.turnStartSnapshot = {
+    player: state.player,
+    quota: state.quota,
+    dieFace: state.dieFace,
+    H: state.H.map(row=>row.slice()),
+    V: state.V.map(row=>row.slice()),
+    B: state.B.map(row=>row.slice()),
+    score: state.score.slice(),
+    moveStackLen: state.moveStack.length
+  };
+}
+
+function restoreTurnStart(){
+  const s = state.turnStartSnapshot;
+  if(!s) return;
+  state.player = s.player;
+  state.quota = s.quota;
+  state.dieFace = s.dieFace;
+  state.H = s.H.map(row=>row.slice());
+  state.V = s.V.map(row=>row.slice());
+  state.B = s.B.map(row=>row.slice());
+  state.score = s.score.slice();
+  state.moveStack = state.moveStack.slice(0, s.moveStackLen);
+  draw(); syncUI("Turn reset.");
+}
+
+function rollDie(){
+  if(state.frozen) return;
+  if(state.quota>0){
+    syncUI("Finish your current quota first.");
+    return;
+  }
+  const left = edgesLeft();
+  let face = Math.floor(Math.random()*6)+1;
+  // Cap quota to remaining edges (so the last player just places what's left)
+  state.dieFace = face;
+  state.quota = Math.min(face, left);
+  snapshotTurnStart();
+  syncUI(`Rolled a ${face}. You must place ${state.quota} edge${state.quota===1?'':'s'}.`);
+  draw();
+}
+
+function endTurn(){
+  if(state.frozen) return;
+  if(state.quota>0){ syncUI("You still have edges to place."); return; }
+  state.player = 1 - state.player;
+  state.dieFace = null;
+  syncUI(`Player ${state.player+1}'s turn. Roll the die.`);
+  snapshotTurnStart();
+  draw();
+}
+
+function checkCompletion(){
+  // Return number of newly completed boxes (and mark them)
+  let claimed = [];
+  const n = state.boxesN;
+  // any box is bounded by H[r][c], H[r+1][c], V[r][c], V[r][c+1]
+  for(let r=0;r<n;r++){
+    for(let c=0;c<n;c++){
+      if(state.B[r][c]!==-1) continue;
+      const top = state.H[r][c] !== -1;
+      const bot = state.H[r+1][c] !== -1;
+      const lef = state.V[r][c] !== -1;
+      const rig = state.V[r][c+1] !== -1;
+      if(top && bot && lef && rig){
+        state.B[r][c] = state.player;
+        state.score[state.player] += 1;
+        claimed.push({r,c});
+      }
+    }
+  }
+  return claimed;
+}
+
+function placeEdge(t, r, c){
+  if(state.frozen) return;
+  if(state.quota<=0){ syncUI("Roll the die, then place edges."); return; }
+
+  if(t==='H'){
+    if(state.H[r][c]!==-1){ syncUI("Edge already taken."); return; }
+    state.H[r][c] = state.player;
+  }else{
+    if(state.V[r][c]!==-1){ syncUI("Edge already taken."); return; }
+    state.V[r][c] = state.player;
+  }
+  const claimedBoxes = checkCompletion();
+  state.moveStack.push({type:t, r, c, claimedBoxes});
+
+  state.quota = Math.max(0, state.quota-1);
+
+  draw();
+  updateScoreUI();
+
+  if(claimedBoxes.length>0){
+    syncUI(`Nice! You completed ${claimedBoxes.length} box${claimedBoxes.length>1?'es':''}. ${state.quota>0?`Place ${state.quota} more edge${state.quota>1?'s':''}.`:""}`);
+  }else{
+    if(state.quota>0) syncUI(`Good. ${state.quota} edge${state.quota>1?'s':''} remaining.`);
+  }
+
+  // Game end?
+  const completed = state.score[0] + state.score[1];
+  if(completed === totalBoxes()){
+    state.frozen = true;
+    const [s1,s2] = state.score;
+    let msg = s1===s2 ? `Draw ${s1}-${s2}!` : `Winner: Player ${s1>s2?1:2} (${Math.max(s1,s2)}–${Math.min(s1,s2)})`;
+    syncUI(`<span class="winner">${msg}</span> Game over. Start a new game to play again.`);
+    return;
+  }
+
+  // If no edges left, end game
+  if(edgesLeft()===0){
+    state.frozen = true;
+    const [s1,s2] = state.score;
+    let msg = s1===s2 ? `Draw ${s1}-${s2}!` : `Winner: Player ${s1>s2?1:2} (${Math.max(s1,s2)}–${Math.min(s1,s2)})`;
+    syncUI(`<span class="winner">${msg}</span> Game over. Start a new game to play again.`);
+    return;
+  }
+
+  if(state.quota===0){
+    // Auto-pass turn when quota done
+    state.dieFace = null;
+    state.player = 1 - state.player;
+    snapshotTurnStart();
+    draw();
+    syncUI(`Turn complete. Player ${state.player+1}, roll the die.`);
+  }
+}
+
+function undo(){
+  if(state.frozen) return;
+  const m = state.moveStack.pop();
+  if(!m){ syncUI("Nothing to undo."); return; }
+  if(m.type==='H') state.H[m.r][m.c] = -1; else state.V[m.r][m.c] = -1;
+  // un-claim boxes from this move
+  for(const b of m.claimedBoxes){
+    if(state.B[b.r][b.c] !== -1){
+      state.B[b.r][b.c] = -1;
+      state.score[state.player] = Math.max(0, state.score[state.player]-1);
+    }
+  }
+  // If the move we undid was earlier in the turn after auto-pass has switched players,
+  // keep undo within current turn context: assume we're undoing most recent placement
+  state.quota += 1;
+  draw(); updateScoreUI();
+  syncUI("Undid last edge.");
+}
+
+function forfeit(){
+  if(state.frozen) return;
+  state.frozen = true;
+  const loser = state.player;
+  const winner = 1 - loser;
+  syncUI(`<span class="winner">Player ${winner+1} wins by forfeit.</span>`);
+}
+
+function resetTurn(){
+  if(state.frozen) return;
+  restoreTurnStart();
+}
+
+/* ====== Board Rendering ====== */
+const view = {padding:40, dotR:6, lineW:10, gap:120};
+function layout(){
+  const maxSide = Math.min(900, Math.min(window.innerWidth-60, window.innerHeight-220));
+  els.canvas.width = els.canvas.height = Math.max(420, Math.floor(maxSide));
+  const n = state.boxesN;
+  const usable = els.canvas.width - view.padding*2;
+  view.gap = usable / n;
+  view.dotR = Math.max(4, Math.min(8, view.gap*0.07));
+  view.lineW = Math.max(6, Math.min(16, view.gap*0.12));
+}
+
+function playerColor(p){ return p===0 ? getCSS('--p1') : getCSS('--p2'); }
+function getCSS(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+function draw(){
+  const n = state.boxesN;
+  ctx.clearRect(0,0,els.canvas.width, els.canvas.height);
+
+  // Filled boxes
+  for(let r=0;r<n;r++){
+    for(let c=0;c<n;c++){
+      if(state.B[r][c]!==-1){
+        const x = view.padding + c*view.gap;
+        const y = view.padding + r*view.gap;
+        ctx.fillStyle = state.B[r][c]===0 ? getCSS('--p1-bg') : getCSS('--p2-bg');
+        ctx.fillRect(x+view.lineW/2, y+view.lineW/2, view.gap-view.lineW, view.gap-view.lineW);
+      }
+    }
+  }
+
+  // Draw edges (inactive)
+  ctx.lineCap = 'round';
+  // Horizontal
+  for(let r=0;r<=n;r++){
+    for(let c=0;c<n;c++){
+      const x1 = view.padding + c*view.gap;
+      const y  = view.padding + r*view.gap;
+      drawEdgeSeg('H', r,c, x1, y, x1+view.gap, y, state.H[r][c]);
+    }
+  }
+  // Vertical
+  for(let r=0;r<n;r++){
+    for(let c=0;c<=n;c++){
+      const x = view.padding + c*view.gap;
+      const y1 = view.padding + r*view.gap;
+      drawEdgeSeg('V', r,c, x, y1, x, y1+view.gap, state.V[r][c]);
+    }
+  }
+
+  // Dots on top
+  for(let r=0;r<=n;r++){
+    for(let c=0;c<=n;c++){
+      const x = view.padding + c*view.gap;
+      const y = view.padding + r*view.gap;
+      ctx.fillStyle = getCSS('--dot');
+      ctx.beginPath();
+      ctx.arc(x, y, view.dotR, 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+
+  // Hover highlight
+  if(hoverEdge){
+    const {t,r,c} = hoverEdge;
+    if(t==='H'){
+      const x1 = view.padding + c*view.gap;
+      const y  = view.padding + r*view.gap;
+      drawHover(x1, y, x1+view.gap, y);
+    }else{
+      const x  = view.padding + c*view.gap;
+      const y1 = view.padding + r*view.gap;
+      drawHover(x, y1, x, y1+view.gap);
+    }
+  }
+}
+
+function drawEdgeSeg(t, r,c, x1,y1, x2,y2, owner){
+  ctx.lineWidth = view.lineW;
+  const empty = owner === -1;
+  if(empty){
+    // faint rails
+    ctx.strokeStyle = getCSS('--line');
+    ctx.globalAlpha = 0.4;
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }else{
+    ctx.strokeStyle = playerColor(owner);
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  }
+}
+
+function drawHover(x1,y1,x2,y2){
+  // only hint if quota >0 or game just started (no die? we still hint)
+  if(state.frozen) return;
+  ctx.save();
+  ctx.lineWidth = Math.max(2, view.lineW-2);
+  ctx.strokeStyle = state.player===0 ? playerColor(0) : playerColor(1);
+  ctx.globalAlpha = 0.55;
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  ctx.restore();
+}
+
+/* ====== Hit Testing ====== */
+function edgeAtPoint(mx,my){
+  const n = state.boxesN;
+  const tol = Math.max(12, view.lineW*1.2);
+  // Check horizontal edges
+  for(let r=0;r<=n;r++){
+    for(let c=0;c<n;c++){
+      const x1 = view.padding + c*view.gap;
+      const y  = view.padding + r*view.gap;
+      if(distToSegment(mx,my, x1,y, x1+view.gap, y) <= tol){
+        if(state.H[r][c]===-1) return {t:'H', r,c};
+      }
+    }
+  }
+  // Vertical
+  for(let r=0;r<n;r++){
+    for(let c=0;c<=n;c++){
+      const x  = view.padding + c*view.gap;
+      const y1 = view.padding + r*view.gap;
+      if(distToSegment(mx,my, x,y1, x, y1+view.gap) <= tol){
+        if(state.V[r][c]===-1) return {t:'V', r,c};
+      }
+    }
+  }
+  return null;
+}
+
+function distToSegment(px,py, x1,y1, x2,y2){
+  const vx = x2-x1, vy = y2-y1;
+  const wx = px-x1, wy = py-y1;
+  const c1 = vx*wx + vy*wy;
+  if(c1<=0) return Math.hypot(px-x1, py-y1);
+  const c2 = vx*vx + vy*vy;
+  if(c2<=c1) return Math.hypot(px-x2, py-y2);
+  const b = c1/c2;
+  const bx = x1 + b*vx, by = y1 + b*vy;
+  return Math.hypot(px-bx, py-by);
+}
+
+/* ====== UI Sync ====== */
+function syncUI(msg){
+  els.current.textContent = state.frozen ? '—' : (state.player===0?'P1':'P2');
+  els.quota.textContent = state.quota;
+  els.die.textContent = state.dieFace ?? '—';
+  els.roll.disabled = state.frozen || state.quota>0 || edgesLeft()===0;
+  els.undo.disabled = state.frozen || state.moveStack.length===0;
+  els.resetTurn.disabled = state.frozen || !state.turnStartSnapshot || (state.moveStack.length===state.turnStartSnapshot.moveStackLen);
+  els.forfeit.disabled = state.frozen;
+  els.status.innerHTML = `<span class="toast">${msg}</span>`;
+  updateScoreUI();
+}
+
+function updateScoreUI(){
+  els.s1.textContent = state.score[0];
+  els.s2.textContent = state.score[1];
+  const total = totalBoxes() || 1;
+  els.m1.style.width = `${Math.round(state.score[0]/total*100)}%`;
+  els.m2.style.width = `${Math.round(state.score[1]/total*100)}%`;
+}
+
+/* ====== Events ====== */
+window.addEventListener('resize', ()=>{ layout(); draw(); });
+
+els.canvas.addEventListener('mousemove', (e)=>{
+  const rect = els.canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (els.canvas.width / rect.width);
+  const my = (e.clientY - rect.top)  * (els.canvas.height / rect.height);
+  const hit = edgeAtPoint(mx,my);
+  hoverEdge = hit;
+  draw();
+});
+
+els.canvas.addEventListener('mouseleave', ()=>{ hoverEdge = null; draw(); });
+
+els.canvas.addEventListener('click', (e)=>{
+  if(state.frozen) return;
+  const rect = els.canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (els.canvas.width / rect.width);
+  const my = (e.clientY - rect.top)  * (els.canvas.height / rect.height);
+  const hit = edgeAtPoint(mx,my);
+  if(hit) placeEdge(hit.t, hit.r, hit.c);
+});
+
+els.newGame.addEventListener('click', ()=>{
+  initBoard(parseInt(els.size.value,10));
+});
+
+els.size.addEventListener('change', ()=>{
+  initBoard(parseInt(els.size.value,10));
+});
+
+els.roll.addEventListener('click', rollDie);
+els.undo.addEventListener('click', undo);
+els.resetTurn.addEventListener('click', resetTurn);
+els.forfeit.addEventListener('click', forfeit);
+
+/* ====== Boot ====== */
+initBoard(parseInt(els.size.value,10));
+</script>
+</body>
+</html>
